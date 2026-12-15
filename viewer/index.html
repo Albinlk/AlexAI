@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jarvis Knowledge Galaxy</title>
+  <link rel="stylesheet" href="css/galaxy.css">
+  <!-- 3d-force-graph 1.73.3, served locally -->
+  <script src="vendor/3d-force-graph.min.js"></script>
+  <!-- Auto-generated Graph Data -->
+  <script src="graph-data.js"></script>
+</head>
+<body>
+
+  <!-- 3D Force Graph Container -->
+  <div id="galaxy-container"></div>
+
+  <!-- Top HUD Bar -->
+  <header id="top-bar">
+    <div class="brand-badge">
+      <span class="brand-title">Jarvis Galaxy</span>
+      <span class="node-counter" id="node-count-pill">0 NODES</span>
+    </div>
+    <button class="recent-builds-btn" id="recent-builds-btn" type="button" aria-expanded="false" aria-controls="recent-builds-panel">
+      Recent builds
+    </button>
+    <div id="status-pill" class="status-idle">
+      <span class="status-dot">●</span>
+      <span id="status-text">Ready</span>
+    </div>
+  </header>
+
+  <!-- Persisted Workshop Builds -->
+  <aside id="recent-builds-panel" aria-label="Recent workshop builds" aria-hidden="true">
+    <div class="recent-builds-header">
+      <div>
+        <span class="recent-builds-eyebrow">WORKSHOP ARCHIVE</span>
+        <h2>Recent builds</h2>
+      </div>
+      <button class="close-btn" id="close-recent-builds-btn" type="button" aria-label="Close recent builds">&times;</button>
+    </div>
+    <div id="recent-builds-list" class="recent-builds-list" aria-live="polite">
+      <p class="recent-builds-empty">Open the archive to load saved builds.</p>
+    </div>
+  </aside>
+
+  <!-- Side Excerpt Panel -->
+  <aside id="side-panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title" id="panel-title">Node Title</h2>
+        <span class="panel-group-badge" id="panel-group">GROUP</span>
+      </div>
+      <button class="close-btn" id="close-panel-btn" aria-label="Close Panel">&times;</button>
+    </div>
+    <p class="panel-excerpt" id="panel-excerpt">Note excerpt content...</p>
+  </aside>
+
+  <!-- Full-Screen Dropzone Overlay -->
+  <div id="dropzone-overlay">
+    <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+      <polyline points="17 8 12 3 7 8"/>
+      <line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    <div class="dropzone-title">Drop Files to Ingest</div>
+    <div class="dropzone-desc">Drop <b>.md / .txt</b> files to expand your Galaxy, or <b>images / floor plans</b> to build them in the 3D Workshop.</div>
+  </div>
+
+  <!-- Bottom Interaction Bar -->
+  <footer id="bottom-bar">
+    <div id="answer-bubble"></div>
+    <div class="input-container">
+      <input type="file" id="file-picker" multiple accept=".md,.markdown,.txt,image/*" style="display: none;">
+      <button class="action-btn" id="attach-btn" title="Upload Note or Image">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+        </svg>
+      </button>
+      <button class="action-btn" id="screen-btn" title="Capture Screen to 3D Workshop">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+          <path d="M8 21h8M12 17v4"/>
+        </svg>
+      </button>
+      <input type="text" id="chat-input" placeholder="Ask Jarvis about your notes, or say 'remember that...', 'build me a...' " autocomplete="off">
+      <button class="action-btn" id="mic-btn" title="Toggle Voice Recognition">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" x2="12" y1="19" y2="22"/>
+        </svg>
+      </button>
+      <button class="action-btn" id="send-btn" title="Send Query">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"/>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Sandboxed 3D Workshop Stage (Prompt 07) -->
+  <iframe id="stage-frame" sandbox="allow-scripts"></iframe>
+
+  <script type="module">
+    import { initVoiceEngine, speak, registerVoiceRoute } from './js/voice.js';
+    import { createFocusManager, isSmallTalk } from './js/camera.js';
+
+    // Group Color Palette
+    const GROUP_COLORS = {
+      'operations': '#4ade80',
+      'products': '#00f0ff',
+      'engineering': '#e5b95c',
+      'clients': '#f43f5e',
+      'strategy': '#a855f7',
+      'captures': '#38bdf8',
+      'general': '#94a3b8'
+    };
+
+    const nodeCountPill = document.getElementById('node-count-pill');
+    const statusPill = document.getElementById('status-pill');
+    const statusText = document.getElementById('status-text');
+    const chatInput = document.getElementById('chat-input');
+    const sendBtn = document.getElementById('send-btn');
+    const micBtn = document.getElementById('mic-btn');
+    const answerBubble = document.getElementById('answer-bubble');
+    const sidePanel = document.getElementById('side-panel');
+    const panelTitle = document.getElementById('panel-title');
+    const panelGroup = document.getElementById('panel-group');
+    const panelExcerpt = document.getElementById('panel-excerpt');
+    const closePanelBtn = document.getElementById('close-panel-btn');
+    const stageFrame = document.getElementById('stage-frame');
+    // The stage loads once the galaxy page has finished loading; builds wait for it.
+    const stageReady = new Promise(resolve => window.addEventListener('load', () => {
+      stageFrame.addEventListener('load', resolve, { once: true });
+      stageFrame.src = 'stage.html';
+    }));
+    // Only one 3D scene renders at a time: the galaxy sleeps while the stage is open.
+    function showStage(visible) {
+      stageFrame.style.display = visible ? 'block' : 'none';
+      document.body.classList.toggle('stage-open', visible);
+      chatInput.placeholder = visible
+        ? "Describe a change: make the roof red, add a garage, move the sofa..."
+        : "Ask Jarvis about your notes, or say 'remember that...', 'build me a...' ";
+      if (visible) Graph.pauseAnimation();
+      else Graph.resumeAnimation();
+    }
+    const recentBuildsBtn = document.getElementById('recent-builds-btn');
+    const recentBuildsPanel = document.getElementById('recent-builds-panel');
+    const recentBuildsList = document.getElementById('recent-builds-list');
+    const closeRecentBuildsBtn = document.getElementById('close-recent-builds-btn');
+    // One conversation per tab; the server keeps a separate history for each id.
+    const SESSION_ID = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    let activeBuildId = null;
+    let activeBuildPartCount = 0;
+    let buildPollTimer = null;
+
+    // Parts the stage is still running, and parts that failed there and go back to the model once.
+    let stageTitle = '';
+    const inFlight = [];    // part names awaiting PART_SUCCESS or PART_ERROR, oldest first
+    let failedParts = [];   // { name, message }
+    let buildSettled = false;
+    let stageWatchdog = null;
+
+    function resetStage(title, hologram = false) {
+      stageTitle = title;
+      inFlight.length = 0;
+      failedParts = [];
+      buildSettled = false;
+      clearTimeout(stageWatchdog);
+      stageFrame.contentWindow.postMessage({ type: 'INIT_BUILD', prompt: title, hologram }, '*');
+    }
+
+    function sendPart(part) {
+      stageFrame.contentWindow.postMessage({ type: 'EXECUTE_PART', name: part.name, code: part.code }, '*');
+      inFlight.push(part.name);
+      armWatchdog();
+    }
+
+    // The stage stops runaway loops itself. If it still goes silent, say so: a frozen stage
+    // cannot be reloaded from here, because the new frame lands in the same stuck process.
+    function armWatchdog() {
+      clearTimeout(stageWatchdog);
+      if (!inFlight.length) return;
+      stageWatchdog = setTimeout(() => {
+        answerBubble.style.display = 'block';
+        answerBubble.textContent = `Part ${inFlight[0]} froze the stage. Reload the page to continue.`;
+        updateStatus('idle', 'Stage frozen');
+      }, 10000);
+    }
+
+    // Once the build has settled and every part has reported, send the failures back once.
+    async function requestRepair() {
+      if (!buildSettled || inFlight.length || !failedParts.length || !activeBuildId) return;
+      const failures = failedParts;
+      failedParts = [];
+      try {
+        const res = await fetch(`/build/${encodeURIComponent(activeBuildId)}/repair`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ failures })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'repairing') return; // already tried once
+        buildSettled = false;
+        updateStatus('thinking', `Repairing ${data.parts.join(', ')}...`);
+        answerBubble.textContent = `Part ${data.parts.join(', ')} failed. The model is rewriting it.`;
+        pollActiveBuild();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function formatBuildDate(value) {
+      const date = value ? new Date(value) : null;
+      return date && !Number.isNaN(date.valueOf())
+        ? date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+        : 'Saved build';
+    }
+
+    function buildStatusLabel(status) {
+      return ({ building: 'Building', completed: 'Completed', failed: 'Failed' })[status] || 'Saved';
+    }
+
+    function setRecentBuildsOpen(isOpen) {
+      recentBuildsPanel.classList.toggle('open', isOpen);
+      recentBuildsPanel.setAttribute('aria-hidden', String(!isOpen));
+      recentBuildsBtn.setAttribute('aria-expanded', String(isOpen));
+    }
+
+    async function loadRecentBuilds() {
+      recentBuildsList.innerHTML = '<p class="recent-builds-empty">Loading saved builds…</p>';
+      try {
+        const res = await fetch('/builds');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        const builds = Array.isArray(data.builds) ? data.builds : [];
+        recentBuildsList.replaceChildren();
+        if (!builds.length) {
+          recentBuildsList.innerHTML = '<p class="recent-builds-empty">No saved builds yet. Start one from the command bar.</p>';
+          return;
+        }
+        for (const build of builds) {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'recent-build-item';
+          item.dataset.buildId = build.build_id || '';
+          const title = document.createElement('strong');
+          title.textContent = build.title || 'Untitled build';
+          const meta = document.createElement('span');
+          meta.textContent = `${buildStatusLabel(build.status)} · ${Number(build.part_count) || 0} parts · ${formatBuildDate(build.updated_at || build.created_at)}`;
+          item.append(title, meta);
+          item.addEventListener('click', () => restoreBuild(build));
+          recentBuildsList.append(item);
+        }
+      } catch (err) {
+        recentBuildsList.innerHTML = '';
+        const message = document.createElement('p');
+        message.className = 'recent-builds-empty';
+        message.textContent = `Could not load saved builds: ${err.message}`;
+        recentBuildsList.append(message);
+      }
+    }
+
+    async function restoreBuild(build) {
+      if (!build.build_id) return;
+      if (buildPollTimer) clearTimeout(buildPollTimer);
+      activeBuildId = build.build_id;
+      activeBuildPartCount = 0;
+      showStage(true);
+      await stageReady;
+      resetStage(build.title || 'Saved build');
+      setRecentBuildsOpen(false);
+      updateStatus('thinking', 'Restoring saved build...');
+      answerBubble.style.display = 'block';
+      answerBubble.textContent = `Restoring ${build.title || 'saved build'}...`;
+      await pollActiveBuild();
+    }
+
+    recentBuildsBtn.addEventListener('click', async () => {
+      const willOpen = !recentBuildsPanel.classList.contains('open');
+      setRecentBuildsOpen(willOpen);
+      if (willOpen) await loadRecentBuilds();
+    });
+    closeRecentBuildsBtn.addEventListener('click', () => setRecentBuildsOpen(false));
+
+    // Display initial node count
+    const totalNodes = (typeof GRAPH !== 'undefined' && GRAPH.nodes) ? GRAPH.nodes.length : 0;
+    nodeCountPill.textContent = `${totalNodes} NODES`;
+
+    // Initialize 3d-force-graph
+    const elem = document.getElementById('galaxy-container');
+    const Graph = ForceGraph3D()(elem)
+      .graphData((typeof GRAPH !== 'undefined') ? GRAPH : { nodes: [], links: [] })
+      .backgroundColor('#050608')
+      .showNavInfo(false)
+      .nodeLabel(node => `${node.label} (${node.group})`)
+      .nodeColor(node => GROUP_COLORS[node.group] || '#00f0ff')
+      .nodeRelSize(5)
+      .linkColor(() => 'rgba(255, 255, 255, 0.12)')
+      .linkWidth(0.8)
+      .onNodeClick(node => {
+        focusManager.focusSingleNode(node);
+      });
+
+    // Slow idle rotation
+    let isUserInteracting = false;
+    let isFocusActive = false;
+    Graph.controls().addEventListener('start', () => {
+      isUserInteracting = true;
+      isFocusActive = false;
+    });
+    Graph.controls().addEventListener('end', () => { isUserInteracting = false; });
+
+    let angle = 0;
+    setInterval(() => {
+      if (!document.hidden && !isUserInteracting && !isFocusActive && stageFrame.style.display !== 'block') {
+        angle += 0.001;
+        Graph.cameraPosition({
+          x: 350 * Math.sin(angle),
+          z: 350 * Math.cos(angle)
+        });
+      }
+    }, 40);
+
+    // Focus Manager
+    function openSidePanel(node) {
+      isFocusActive = true;
+      panelTitle.textContent = node.label;
+      panelGroup.textContent = node.group;
+      panelExcerpt.textContent = node.excerpt;
+      sidePanel.classList.add('open');
+    }
+    closePanelBtn.addEventListener('click', () => {
+      sidePanel.classList.remove('open');
+      isFocusActive = false;
+    });
+
+    const focusManager = createFocusManager(Graph, openSidePanel);
+
+    // Voice Engine Setup
+    function updateStatus(status, text) {
+      statusPill.className = `status-${status}`;
+      statusText.textContent = text;
+      if (status === 'listening') {
+        micBtn.classList.add('active');
+      } else {
+        micBtn.classList.remove('active');
+      }
+    }
+
+    const voice = initVoiceEngine({
+      onTranscript: (transcript, isFinal) => {
+        if (isFinal) {
+          submitChat(transcript);
+        } else {
+          chatInput.value = transcript;
+        }
+      },
+      onStatusChange: (status, text) => {
+        updateStatus(status, text);
+      }
+    });
+
+    micBtn.addEventListener('click', () => {
+      voice.toggleListen();
+    });
+
+    // Boot Greeting: "Hello, sir." fired once on first click/interaction
+    let greetingSpoken = false;
+    window.addEventListener('click', () => {
+      if (!greetingSpoken) {
+        greetingSpoken = true;
+        setTimeout(() => {
+          speak("Hello, sir.");
+        }, 300);
+      }
+    }, { once: true });
+
+    // Live Note Ingestion (ONE DOOR FOR NEW NOTES: viewer side addNote)
+    window.addNote = function(newNode, parentIndex) {
+      const graphData = Graph.graphData();
+      const parentNode = graphData.nodes[parentIndex] || graphData.nodes[0];
+      
+      // Born at position of closest related node
+      newNode.x = (parentNode ? parentNode.x : 0) + (Math.random() - 0.5) * 20;
+      newNode.y = (parentNode ? parentNode.y : 0) + (Math.random() - 0.5) * 20;
+      newNode.z = (parentNode ? parentNode.z : 0) + (Math.random() - 0.5) * 20;
+
+      graphData.nodes.push(newNode);
+      if (parentNode) {
+        graphData.links.push({
+          source: parentNode.id,
+          target: newNode.id
+        });
+      }
+
+      Graph.graphData(graphData);
+      nodeCountPill.textContent = `${graphData.nodes.length} NODES`;
+
+      // Glow pulse and fly camera
+      focusManager.focusSingleNode(newNode);
+    };
+
+    // Chat Submission Flow
+    // "build me a lamp", "build a PC", "can you please create the Eiffel tower": returns the thing to build, or null.
+    // Questions ("how do I build...") and non-objects (sure, it, up...) are not build requests.
+    function parseBuildRequest(message) {
+      const match = message.trim().match(
+        /^(?:(?:please|hey jarvis|jarvis)[,\s]+)?(?:(?:can|could|would) you\s+(?:please\s+)?|i (?:want|need|would like) you to\s+|i(?:'d| would) like (?:you to\s+)?)?(?:build|make|design|create|model|generate|construct)\s+(?!sure\b|it\b|that\b|this\b|up\b|out\b|them\b)(?:me\s+)?(?:(?:an?|the|some|my|one)\s+)?(.+?)[\s.?!]*$/i
+      );
+      return match ? match[1].trim() : null;
+    }
+
+    async function submitChat(message) {
+      if (!message || !message.trim()) return;
+      chatInput.value = '';
+      updateStatus('thinking', 'Thinking...');
+
+      // "How much did that cost": a receipt, answered without the model and kept off the stage.
+      if (/\b(how much|what)\b.*\b(cost|spent|spend)\b/i.test(message)) {
+        try {
+          const r = await (await fetch('/receipts/summary')).json();
+          const text = `${r.calls} model calls, ${r.tokens.toLocaleString()} tokens reported, ${r.seconds} seconds in all, sir. The provider reports no prices, so I cannot give dollars.`;
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = text;
+          speak(text);
+        } catch (err) {
+          speak("I could not read the receipts, sir.");
+        }
+        updateStatus('idle', 'Ready');
+        return;
+      }
+
+      // Check for 'remember that' prefix
+      const rememberMatch = message.match(/^(?:remember that|note to self|log this)\s+(.*)/i);
+      if (rememberMatch) {
+        try {
+          const res = await fetch('/remember', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: rememberMatch[1] })
+          });
+          const data = await res.json();
+          if (data.node) {
+            window.addNote(data.node, data.parent_index);
+            answerBubble.style.display = 'block';
+            answerBubble.textContent = data.reply || "Noted and filed, sir.";
+            speak(data.reply || "Noted and filed, sir.");
+          } else {
+            speak("I was unable to record that note, sir.");
+          }
+        } catch (err) {
+          console.error(err);
+          speak("The memory capture failed, sir.");
+        } finally {
+          updateStatus('idle', 'Ready');
+        }
+        return;
+      }
+
+      // While the workshop is open, ordinary messages address the current build.
+      if (activeBuildId && stageFrame.style.display !== 'none') {
+        // Stage commands act at once, typed or spoken, without a model call.
+        const stageCommand = [
+          [/\b(pull|take) it apart\b|\bexplode\b/i, 'PULL_APART', 'Coming apart, sir.'],
+          [/\bput it (back )?together\b/i, 'PUT_TOGETHER', 'Back together, sir.'],
+          [/\bput the roof (back )?on\b/i, 'ROOF_ON', 'Roof on, sir.'],
+          [/\btake the roof off\b/i, 'ROOF_OFF', 'Roof off, sir.'],
+        ].find(([pattern]) => pattern.test(message));
+        if (stageCommand) {
+          stageFrame.contentWindow.postMessage({ type: stageCommand[1] }, '*');
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = stageCommand[2];
+          speak(stageCommand[2]);
+          updateStatus('idle', 'Ready');
+          return;
+        }
+        let askNotesInstead = false;
+        try {
+          const res = await fetch(`/build/${encodeURIComponent(activeBuildId)}/say`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          if (data.action === 'other') {
+            // Not about the build: answer it from the notes below.
+            askNotesInstead = true;
+          } else {
+            answerBubble.style.display = 'block';
+            answerBubble.textContent = data.immediate_reply;
+            speak(data.immediate_reply);
+            if (data.action === 'change') {
+              // The server is rebuilding parts: fetch them as they arrive.
+              buildSettled = false;
+              pollActiveBuild();
+            }
+            if (data.action === 'new') {
+              const nextPrompt = parseBuildRequest(message) || message.trim();
+              if (nextPrompt) await window.startBuild(nextPrompt);
+            }
+          }
+        } catch (err) {
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = `Workshop request failed: ${err.message}`;
+        } finally {
+          updateStatus('idle', 'Ready');
+        }
+        if (!askNotesInstead) return;
+        updateStatus('thinking', 'Thinking...');
+      }
+
+      // Check for physical build commands
+      const item = parseBuildRequest(message);
+      if (item) {
+        // Everything goes to the bench except things that are plainly software or writing.
+        const isPhysical = !/\b(?:page|website|site|app|script|program|function|query|email|essay|report|list|presentation|spreadsheet|document|summary|poem|story)\b/i.test(item);
+
+        if (isPhysical) {
+          startBuild(item);
+          return;
+        }
+      }
+
+      // Standard /chat flow. The answer streams in: text appears as it is written and each
+      // sentence is spoken as soon as it is complete.
+      try {
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, session: SESSION_ID, stream: true })
+        });
+        answerBubble.style.display = 'block';
+        if (!res.ok) {
+          const data = await res.json();
+          answerBubble.textContent = `[Notice]: ${data.error}`;
+          speak("The model service did not answer, sir. The details are on screen.");
+          return;
+        }
+
+        answerBubble.textContent = '';
+        let unspoken = '';
+        let spokeAny = false;
+        const say = text => {
+          speak(text, null, spokeAny); // the first sentence interrupts old speech, the rest queue
+          spokeAny = true;
+        };
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffered = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffered += decoder.decode(value, { stream: true });
+          const lines = buffered.split('\n');
+          buffered = lines.pop();
+          for (const line of lines.filter(Boolean)) {
+            let item;
+            try {
+              item = JSON.parse(line);
+            } catch {
+              continue;
+            }
+            // Fly camera or highlight cluster while the answer is still arriving
+            if (item.nodes) {
+              if (item.nodes.length > 0) isFocusActive = true;
+              focusManager.handleAnswerFocus(message, item.nodes);
+            }
+            if (item.delta) {
+              answerBubble.textContent += item.delta;
+              unspoken += item.delta;
+              const sentences = unspoken.match(/^([\s\S]*[.!?]["')\]]?)\s+/);
+              if (sentences) {
+                say(sentences[1]);
+                unspoken = unspoken.slice(sentences[0].length);
+              }
+            }
+            if (item.error) answerBubble.textContent += ` [Notice]: ${item.error}`;
+          }
+        }
+        if (unspoken.trim()) say(unspoken);
+        if (!answerBubble.textContent) answerBubble.textContent = '[Notice]: The model returned no answer.';
+      } catch (err) {
+        console.error(err);
+        answerBubble.style.display = 'block';
+        answerBubble.textContent = "Error communicating with server.";
+      } finally {
+        updateStatus('idle', 'Ready');
+      }
+    }
+
+    sendBtn.addEventListener('click', () => submitChat(chatInput.value));
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitChat(chatInput.value);
+    });
+
+    // Workshop Stage Activation (Part Two helper)
+    async function pollActiveBuild() {
+      if (!activeBuildId) return;
+      try {
+        const res = await fetch(`/build/${encodeURIComponent(activeBuildId)}/poll?after=${activeBuildPartCount}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        if (data.title) {
+          stageTitle = data.title;
+          stageFrame.contentWindow.postMessage({ type: 'SET_TITLE', title: data.title }, '*');
+        }
+        for (const part of (data.parts || [])) {
+          sendPart(part);
+          activeBuildPartCount += 1;
+          updateStatus('thinking', part.status_text || `Assembling ${part.name}...`);
+        }
+        // A restore sends only the latest version of each part: continue from the server's own count.
+        if (Number.isInteger(data.next)) activeBuildPartCount = data.next;
+        if (data.status === 'failed') {
+          const message = data.error || 'The model service did not produce a valid build.';
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = `Workshop failed: ${message}`;
+          updateStatus('idle', 'Workshop failed');
+          speak('The workshop build failed; the details are on screen.');
+          return;
+        }
+        if (data.status === 'completed') {
+          updateStatus('idle', 'Build complete');
+          if (data.say) speak(data.say);
+          buildSettled = true;
+          stageFrame.contentWindow.postMessage({ type: 'BUILD_DONE' }, '*');
+          requestRepair();
+          return;
+        }
+        buildPollTimer = setTimeout(pollActiveBuild, 350);
+      } catch (err) {
+        answerBubble.style.display = 'block';
+        answerBubble.textContent = `Workshop connection failed: ${err.message}`;
+        updateStatus('idle', 'Workshop offline');
+      }
+    }
+
+    window.startBuild = async function(promptText, fromImage = false) {
+      if (!promptText || !promptText.trim()) return;
+      if (buildPollTimer) clearTimeout(buildPollTimer);
+      activeBuildId = null;
+      activeBuildPartCount = 0;
+      speak("On the bench, sir.");
+      showStage(true);
+      await stageReady;
+      resetStage(promptText, fromImage);
+      setRecentBuildsOpen(false);
+      updateStatus('thinking', 'Starting workshop...');
+      try {
+        const res = await fetch('/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: promptText })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        activeBuildId = data.build_id;
+        pollActiveBuild();
+      } catch (err) {
+        answerBubble.style.display = 'block';
+        answerBubble.textContent = `Could not start workshop: ${err.message}`;
+        updateStatus('idle', 'Workshop offline');
+      }
+    };
+
+    window.closeStage = function() {
+      showStage(false);
+      if (buildPollTimer) clearTimeout(buildPollTimer);
+      buildPollTimer = null;
+    };
+
+    window.addEventListener('message', (e) => {
+      if (e.source !== stageFrame.contentWindow) return;
+      if (e.data && e.data.type === 'STAGE_CLOSED') {
+        window.closeStage();
+      } else if (e.data && (e.data.type === 'PART_SUCCESS' || e.data.type === 'PART_ERROR')) {
+        const waiting = inFlight.indexOf(e.data.name);
+        if (waiting >= 0) inFlight.splice(waiting, 1);
+        armWatchdog();
+        if (e.data.type === 'PART_ERROR') {
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = `Part ${e.data.name} failed: ${e.data.message}`;
+          // Photo and miniature errors use the same message but are not parts.
+          if (waiting >= 0) failedParts.push({ name: e.data.name, message: String(e.data.message) });
+        }
+        requestRepair();
+      } else if (e.data && e.data.type === 'STL_EXPORTED' && e.data.buffer) {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([e.data.buffer], { type: 'model/stl' }));
+        link.download = `${stageTitle.replace(/[^\w-]+/g, '-').toLowerCase() || 'model'}.stl`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        answerBubble.style.display = 'block';
+        answerBubble.textContent = `Saved ${link.download}: ${e.data.count} parts, millimetres, Z up.`;
+      } else if (e.data && e.data.type === 'STAGE_RENDER_REQUEST') {
+        const mode = e.data.mode === 'miniature' ? 'miniature' : 'photo';
+        const approved = window.confirm(
+          `Send the current 3D stage snapshot to the configured external AI image provider ` +
+          `to create a ${mode}?`
+        );
+        if (!approved || !activeBuildId) return;
+        updateStatus('thinking', `Generating ${mode}...`);
+        fetch(`/build/${encodeURIComponent(activeBuildId)}/${mode}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            stage_image: e.data.stageImage,
+            lettering: e.data.lettering || [],
+            allow_external_generation: true
+          })
+        }).then(async res => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          const link = document.createElement('a');
+          link.href = data.image_data;
+          link.download = `${mode}-${activeBuildId}.png`;
+          link.click();
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = `The ${mode} has been generated and downloaded.`;
+          speak(`The ${mode} is ready, sir.`);
+        }).catch(err => {
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = `${mode} generation failed: ${err.message}`;
+        }).finally(() => updateStatus('idle', 'Ready'));
+      }
+    });
+
+    // =========================================================================
+    // FILE UPLOAD & INGESTION ENGINE (Drag-Drop, Paste, Attach Button)
+    // =========================================================================
+    const attachBtn = document.getElementById('attach-btn');
+    const screenBtn = document.getElementById('screen-btn');
+    const filePicker = document.getElementById('file-picker');
+    const dropzoneOverlay = document.getElementById('dropzone-overlay');
+
+    attachBtn.addEventListener('click', () => filePicker.click());
+    screenBtn.addEventListener('click', async () => {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        answerBubble.style.display = 'block';
+        answerBubble.textContent = 'Screen capture is not supported by this browser.';
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        const video = document.createElement('video');
+        video.srcObject = stream;
+        await video.play();
+        await new Promise(resolve => setTimeout(resolve, 250));
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        stream.getTracks().forEach(track => track.stop());
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (blob) {
+          await processUploadedFile(new File([blob], 'screen-capture.png', { type: 'image/png' }));
+        }
+      } catch (err) {
+        if (err.name !== 'NotAllowedError') {
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = `Screen capture failed: ${err.message}`;
+        }
+      }
+    });
+    filePicker.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files);
+      files.forEach(processUploadedFile);
+      filePicker.value = '';
+    });
+
+    // Drag and Drop Events
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      dropzoneOverlay.classList.add('active');
+    });
+
+    window.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragCounter--;
+      if (dragCounter <= 0) {
+        dragCounter = 0;
+        dropzoneOverlay.classList.remove('active');
+      }
+    });
+
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dropzoneOverlay.classList.remove('active');
+
+      if (e.dataTransfer && e.dataTransfer.files) {
+        const files = Array.from(e.dataTransfer.files);
+        files.forEach(processUploadedFile);
+      }
+    });
+
+    // Clipboard Paste Event (Ctrl+V)
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData ? e.clipboardData.items : [];
+      for (const item of items) {
+        if (item.kind === 'file') {
+          const file = item.getAsFile();
+          if (file) processUploadedFile(file);
+        }
+      }
+    });
+
+    // Unified File Processor
+    async function processUploadedFile(file) {
+      if (!file) return;
+
+      // 1. IMAGE INGESTION (Prompt 11: 3D Workshop Bench)
+      if (file.type.startsWith('image/')) {
+        const allowVision = window.confirm(
+          `Analyze "${file.name}" with the configured AI vision service? ` +
+          `This sends the image to that external provider. Choose Cancel to keep it local only.`
+        );
+        updateStatus('thinking', allowVision ? `Analyzing ${file.name}...` : `Saving ${file.name}...`);
+        const reader = new FileReader();
+        reader.onerror = () => {
+          answerBubble.style.display = 'block';
+          answerBubble.textContent = `Could not read "${file.name}".`;
+          updateStatus('idle', 'Ready');
+        };
+        reader.onload = async (event) => {
+          const img = new Image();
+          img.onerror = () => {
+            answerBubble.style.display = 'block';
+            answerBubble.textContent = `Could not decode image "${file.name}".`;
+            updateStatus('idle', 'Ready');
+          };
+          img.onload = async () => {
+            // Resize to at most 3,200px on longest side
+            let maxDim = 3200;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const jpegData = canvas.toDataURL('image/jpeg', 0.92);
+
+            // Upload to server bench
+            try {
+              const res = await fetch('/upload-bench', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  filename: file.name,
+                  image_data: jpegData,
+                  allow_vision: allowVision
+                })
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+              speak(data.reply || "Image placed on the bench, sir. Commencing visual construction.");
+              if (data.can_build) {
+                await window.startBuild(data.prompt, true);
+              } else {
+                answerBubble.style.display = 'block';
+                answerBubble.textContent = data.warning || 'Vision analysis is unavailable.';
+              }
+            } catch (err) {
+              console.error('Bench upload failed:', err);
+              answerBubble.style.display = 'block';
+              answerBubble.textContent = `Image workshop failed: ${err.message}`;
+              speak("The image workshop request failed, sir.");
+            } finally {
+              updateStatus('idle', 'Ready');
+            }
+          };
+          img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+
+      // 2. MARKDOWN / TEXT NOTE INGESTION (Prompts 01 & 05: Galaxy Knowledge)
+      if (file.name.match(/\.(md|markdown|txt)$/i)) {
+        updateStatus('thinking', `Ingesting ${file.name}...`);
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+          const content = event.target.result;
+          try {
+            const res = await fetch('/upload-note', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                filename: file.name,
+                content: content
+              })
+            });
+            const data = await res.json();
+            if (data.node) {
+              window.addNote(data.node, data.parent_index || 0);
+              speak(data.reply || `${data.node.label} has been integrated into your galaxy, sir.`);
+            } else {
+              speak("I was unable to index that document, sir.");
+            }
+          } catch (err) {
+            console.error('Note upload error:', err);
+            speak("Upload failed, sir.");
+          } finally {
+            updateStatus('idle', 'Ready');
+          }
+        };
+        reader.readAsText(file);
+        return;
+      }
+
+      speak("That file format is neither a markdown note nor an image, sir.");
+    }
+  </script>
+</body>
+</html>

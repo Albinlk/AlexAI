@@ -1,0 +1,26 @@
+services:
+  jarvis:
+    build:
+      context: .
+    ports:
+      - "4700:4700"
+    environment:
+      # Use an LLM API running on the Docker host by default. Set this to a
+      # Compose service URL (for example, http://freellmapi:3001/v1) if one is added.
+      JARVIS_BASE_URL: ${JARVIS_BASE_URL:-http://host.docker.internal:3001/v1}
+      JARVIS_API_KEY: ${JARVIS_API_KEY:?Set JARVIS_API_KEY in .env}
+      JARVIS_MODEL: ${JARVIS_MODEL:-gemini-3.5-flash-lite}
+      JARVIS_FABLE_MODEL: ${JARVIS_FABLE_MODEL:-gemini-3.5-flash-lite}
+      JARVIS_IMAGE_MODEL: ${JARVIS_IMAGE_MODEL:-auto}
+      JARVIS_VISION_MODEL: ${JARVIS_VISION_MODEL:-gemini-3.5-flash-lite}
+      JARVIS_FALLBACK_MODELS: ${JARVIS_FALLBACK_MODELS:-gemini-3.5-flash-lite,auto}
+      JARVIS_IMAGE_BASE_URL: ${JARVIS_IMAGE_BASE_URL:-http://host.docker.internal:3001/v1}
+      JARVIS_ACCESS_TOKEN: ${JARVIS_ACCESS_TOKEN:?Set JARVIS_ACCESS_TOKEN in .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Keep user-created notes, builds, and the regenerated graph across rebuilds.
+      - ./notes:/app/notes
+      - ./builds:/app/builds
+      - ./viewer/graph-data.js:/app/viewer/graph-data.js
+    restart: unless-stopped

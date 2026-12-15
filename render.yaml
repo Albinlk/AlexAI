@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: alexai
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: JARVIS_API_KEY
+        sync: false
+      - key: JARVIS_BASE_URL
+        sync: false
+      - key: JARVIS_MODEL
+        value: gemini-3.5-flash-lite
+      - key: JARVIS_FABLE_MODEL
+        value: gemini-3.5-flash-lite
+      - key: JARVIS_IMAGE_MODEL
+        value: auto
+      - key: JARVIS_VISION_MODEL
+        value: gemini-3.5-flash-lite
+      - key: JARVIS_FALLBACK_MODELS
+        value: gemini-3.5-flash-lite,auto
+      - key: JARVIS_IMAGE_BASE_URL
+        sync: false
+      - key: JARVIS_ACCESS_TOKEN
+        sync: false

@@ -1,0 +1,23 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+config.json
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.venv/
+venv/
+
+# Runtime output
+*.log
+builds/
+# Voice/uploaded captures are personal data; keep them out of git.
+notes/captures/
+
+# Third-party prompt pack: do not redistribute
+Give-Your-Jarvis-a-Workshop-Fable-5.2-Prompt-Pack.pdf
+prompts/
